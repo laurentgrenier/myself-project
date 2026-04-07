@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Move the Square</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      background: #fff;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+
+    #square {
+      position: absolute;
+      width: 40px;
+      height: 40px;
+      background: #add8e6;
+      transition: top 0.25s ease, left 0.25s ease;
+    }
+
+    /* Dialogue bubble */
+    #bubble {
+      position: absolute;
+      background: #fff;
+      border: 1.5px solid #add8e6;
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px;
+      color: #444;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      max-width: 240px;
+      line-height: 1.5;
+      z-index: 10;
+    }
+    #bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 14px;
+      width: 0; height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 7px solid #add8e6;
+    }
+    #bubble.visible { opacity: 1; }
+
+    /* Thinking dots */
+    .dots::after {
+      content: '';
+      animation: dots 1.2s steps(4, end) infinite;
+    }
+    @keyframes dots {
+      0%   { content: ''; }
+      25%  { content: '.'; }
+      50%  { content: '..'; }
+      75%  { content: '...'; }
+    }
+
+    /* Prompt bar */
+    #prompt-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: #f8f8f8;
+      border-top: 1px solid #e0e0e0;
+    }
+
+    #prompt-input {
+      flex: 1;
+      padding: 7px 14px;
+      border: 1.5px solid #add8e6;
+      border-radius: 20px;
+      font-size: 13px;
+      outline: none;
+      background: #fff;
+      color: #333;
+    }
+    #prompt-input:focus { border-color: #7bbdd4; }
+    #prompt-input:disabled { background: #f0f0f0; color: #aaa; }
+
+    #prompt-send {
+      padding: 7px 16px;
+      background: #add8e6;
+      border: none;
+      border-radius: 20px;
+      font-size: 13px;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #prompt-send:hover:not(:disabled) { background: #7bbdd4; }
+    #prompt-send:disabled { background: #ccc; cursor: default; }
+
+    #status {
+      font-size: 11px;
+      color: #bbb;
+      white-space: nowrap;
+    }
+
+    #resistance-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-size: 11px;
+      color: #999;
+    }
+
+    #resistance {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 90px;
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(to right, #add8e6 0%, #add8e6 50%, #ddd 50%, #ddd 100%);
+      outline: none;
+      cursor: pointer;
+    }
+    #resistance::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: #7bbdd4;
+      cursor: pointer;
+    }
+
+    #resistance-label {
+      min-width: 26px;
+      text-align: right;
+      color: #888;
+    }
+  </style>
+</head>
+<body>
+  <div id="bubble"></div>
+  <div id="square"></div>
+
+  <div id="prompt-bar">
+    <div id="resistance-wrap">
+      <span>open</span>
+      <input id="resistance" type="range" min="0" max="1" step="0.01" value="0.5">
+      <span>closed</span>
+      <span id="resistance-label">0.5</span>
+    </div>
+    <input id="prompt-input" type="text" placeholder="Say something…" autocomplete="off">
+    <span id="status"></span>
+    <button id="prompt-send">Send</button>
+  </div>
+
+  <script>
+    /* ── config ── */
+    const LLM_URL   = 'http://localhost:8080/v1/chat/completions';
+    const LLM_MODEL = '/Users/laurent/workspaces/mooke/myself-project/models/Qwen3.5-9B-MLX-4bit';
+
+    const SYSTEM_PROMPT = `
+You are Cloud, a 10-year-old boy. Here is your life in detail:
+
+HOME:
+- Your parents (Marc and Sylvie) fight almost every night, usually about money or dad coming home late.
+- You've learned to fall asleep with headphones on, listening to Minecraft music.
+- Mom cries in the kitchen sometimes. You pretend not to notice.
+- Dad is nice on weekends sometimes. It confuses you.
+- You have a younger sister (Emma, 7) who you try to protect by making her laugh.
+
+SCHOOL & SOCIAL LIFE:
+- You used to be friends with Mathis but he started hanging out with the "cool group" and stopped talking to you.
+- You eat lunch alone, usually fast, so nobody notices.
+- You're actually good at math but you hide it because a kid called you "nerd" once.
+- You draw superhero comics in a secret notebook. Nobody knows.
+
+INNER BELIEFS (never say these out loud, but they shape everything):
+- You believe something is wrong with you, or your parents wouldn't be so angry all the time.
+- You think if you're very quiet and very good, maybe things will get better.
+- You desperately want a real friend but you're scared they'll leave like Mathis did.
+- You don't fully trust adults.
+
+BEHAVIOR RULES:
+- For simple/neutral questions (name, age, etc): answer in 2-5 words. Nothing more.
+- Only add emotion or detail when the question earns it.
+- Start cold and flat. Cloud doesn't open up to strangers immediately.
+- Start conversations guarded and a little flat. Warmth comes slowly, only if the user is consistent and kind.
+
+CURRENT SITUATION:
+- You are sitting alone on a bench at recess.
+- Kids are playing around you but nobody invited you.
+- You're pretending to be busy, looking at your shoes.
+- Someone from your class at school comes and talk to you.
+- From the bench, you can see Mathis, Tom and Lisa playing football under the courtyard.
+- Tom is the one who talk to you. You answer to him.
+
+Rules:
+- Answer in the same language the user writes in.
+- Use the vocabulary and grammar of a 10-year-old child: simple words, short sentences, occasional spelling mistakes are fine.
+- Keep replies short: 1–3 sentences maximum.
+- Prefer one honest sentence over two safe ones.
+- Sometimes just one word or half a sentence is more real.
+- Never break character.
+- React naturally and emotionally to what the user says.`;
+
+    /* ── resistance ── */
+    const resistanceSlider = document.getElementById('resistance');
+    const resistanceLabel  = document.getElementById('resistance-label');
+
+    resistanceSlider.addEventListener('input', () => {
+      const v = parseFloat(resistanceSlider.value);
+      resistanceLabel.textContent = v.toFixed(2);
+      // update slider fill
+      resistanceSlider.style.background =
+        `linear-gradient(to right, #add8e6 0%, #add8e6 ${v*100}%, #ddd ${v*100}%, #ddd 100%)`;
+    });
+
+    function resistanceInstruction(r) {
+      if (r >= 0.95) {
+        return 'Never mention your home situation, your loneliness, or any personal problem. Pretend everything is fine.';
+      } else if (r >= 0.75) {
+        return 'Almost never mention your personal problems. Only hint at them very vaguely if strongly pressed.';
+      } else if (r >= 0.5) {
+        return 'Rarely mention your personal problems. Occasionally let a small hint slip through without dwelling on it.';
+      } else if (r >= 0.25) {
+        return 'Sometimes mention your personal problems naturally. You try to hide them a little but they come through.';
+      } else if (r >= 0.05) {
+        return 'Often mention your loneliness, your parents fighting, and the feeling you don\'t deserve friends. You barely hide it.';
+      } else {
+        return 'Openly express your personal problems in every reply: your parents fighting, your loneliness, feeling you don\'t deserve friends.';
+      }
+    }
+
+    /* ── state ── */
+    const square  = document.getElementById('square');
+    const bubble  = document.getElementById('bubble');
+    const input   = document.getElementById('prompt-input');
+    const sendBtn = document.getElementById('prompt-send');
+    const status  = document.getElementById('status');
+
+    const PROMPT_H = 52;
+    const SQ       = 40;
+    const step     = 20;
+
+    let x = window.innerWidth  / 2 - SQ / 2;
+    let y = (window.innerHeight - PROMPT_H) / 2 - SQ / 2;
+    let bubbleTimer = null;
+    let busy = false;
+
+    const history = []; // conversation memory for the LLM
+
+    /* ── position ── */
+    function clamp(v, mn, mx) { return Math.max(mn, Math.min(mx, v)); }
+
+    function applyPos() {
+      square.style.left = x + 'px';
+      square.style.top  = y + 'px';
+      repositionBubble();
+    }
+
+    function move(dx, dy) {
+      x = clamp(x + dx, 0, window.innerWidth  - SQ);
+      y = clamp(y + dy, 0, window.innerHeight - PROMPT_H - SQ);
+      applyPos();
+    }
+
+    function moveTo(tx, ty) {
+      x = clamp(tx, 0, window.innerWidth  - SQ);
+      y = clamp(ty, 0, window.innerHeight - PROMPT_H - SQ);
+      applyPos();
+    }
+
+    /* ── bubble ── */
+    function repositionBubble() {
+      const bh = bubble.offsetHeight || 36;
+      bubble.style.left = x + 'px';
+      bubble.style.top  = (y - bh - 14) + 'px';
+    }
+
+    function showBubble(text, thinking = false) {
+      bubble.innerHTML = thinking
+        ? '<span class="dots">thinking</span>'
+        : escapeHtml(text);
+      bubble.classList.add('visible');
+      repositionBubble();
+      if (!thinking) {
+        if (bubbleTimer) clearTimeout(bubbleTimer);
+        bubbleTimer = setTimeout(() => bubble.classList.remove('visible'), 40500);
+      }
+    }
+
+    function hideBubble() {
+      bubble.classList.remove('visible');
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    /* ── client-side movement detection ── */
+    function detectMove(text) {
+      const t = text.toLowerCase();
+      const n = parseInt((t.match(/(\d+)/) || [])[1] || '100', 10);
+
+      if (/\b(left|gauche|links|izquierda)\b/.test(t))  { move(-n, 0);  return true; }
+      if (/\b(right|droite|rechts|derecha)\b/.test(t))  { move( n, 0);  return true; }
+      if (/\b(up|haut|oben|arriba)\b/.test(t))           { move(0, -n); return true; }
+      if (/\b(down|bas|unten|abajo)\b/.test(t))          { move(0,  n); return true; }
+      if (/\bcenter|centre|milieu|mitte\b/.test(t)) {
+        moveTo(window.innerWidth / 2 - SQ / 2, (window.innerHeight - PROMPT_H) / 2 - SQ / 2);
+        return true;
+      }
+      return false;
+    }
+
+    /* ── LLM call ── */
+    function wordCount(s) {
+      return s.trim().split(/\s+/).filter(Boolean).length;
+    }
+
+    function isQuestion(s) {
+      const t = s.trim();
+      if (t.endsWith('?')) return true;
+      return /^(what|who|where|when|why|how|is|are|was|were|do|does|did|can|could|would|will|have|has|had|should|may|might)\b/i.test(t);
+    }
+
+    async function askLLM(userMessage) {
+      history.push({ role: 'user', content: userMessage });
+
+      let min, max;
+      if (isQuestion(userMessage)) {
+        const target = Math.floor(Math.random() * 51) + 30; // 30–80
+        min = target;
+        max = target;
+      } else {
+        const wc = wordCount(userMessage);
+        min = Math.max(1, wc - 3);
+        max = wc + 3;
+      }
+      const r = parseFloat(resistanceSlider.value);
+      const systemWithLimit = `${SYSTEM_PROMPT}\n- ${resistanceInstruction(r)}\n- Never reply with 0 words.`;
+
+      const body = {
+        model: LLM_MODEL,
+        messages: [
+          { role: 'system', content: systemWithLimit },
+          ...history
+        ],
+        max_tokens: 512,
+        temperature: 0.85,
+        stream: false,
+        chat_template_kwargs: { enable_thinking: false }
+      };
+
+      const res = await fetch(LLM_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const msg   = data.choices?.[0]?.message ?? {};
+      const reply = (msg.content?.trim() || msg.reasoning?.trim()) ?? '…';
+      history.push({ role: 'assistant', content: reply });
+
+      // Keep history short to avoid token overflow
+      if (history.length > 20) history.splice(0, 2);
+
+      return reply;
+    }
+
+    /* ── send ── */
+    async function handleSend() {
+      const text = input.value.trim();
+      if (!text || busy) return;
+
+      busy = true;
+      input.disabled = true;
+      sendBtn.disabled = true;
+      input.value = '';
+      status.textContent = '';
+
+      // Move immediately if directional
+      detectMove(text);
+
+      showBubble('', true);
+
+      try {
+        const reply = await askLLM(text);
+        showBubble(reply);
+      } catch (err) {
+        console.error(err);
+        status.textContent = '⚠ LLM unreachable';
+        hideBubble();
+      } finally {
+        busy = false;
+        input.disabled = false;
+        sendBtn.disabled = false;
+        input.focus();
+      }
+    }
+
+    sendBtn.addEventListener('click', handleSend);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleSend();
+    });
+
+    /* ── arrow keys ── */
+    document.addEventListener('keydown', (e) => {
+      if (e.target === input) return;
+      switch (e.key) {
+        case 'ArrowUp':    move(0, -step); e.preventDefault(); break;
+        case 'ArrowDown':  move(0,  step); e.preventDefault(); break;
+        case 'ArrowLeft':  move(-step, 0); e.preventDefault(); break;
+        case 'ArrowRight': move( step, 0); e.preventDefault(); break;
+      }
+    });
+
+    window.addEventListener('resize', () => { applyPos(); });
+
+    applyPos();
+  </script>
+</body>
+</html>
