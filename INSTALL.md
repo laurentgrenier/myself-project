@@ -8,6 +8,12 @@ This project has two parts:
 
 ## 1. Prerequisites
 
+### select the python version
+```bash
+pyenv local 3.12
+```
+
+
 ```bash
 sudo apt update
 sudo apt install -y git python3.12 python3.12-venv build-essential cmake curl
@@ -44,9 +50,8 @@ CMAKE_ARGS="-DGGML_CUDA=on" pip install 'llama-cpp-python[server]' --force-reins
 ```bash
 pip install huggingface_hub
 mkdir -p models
-huggingface-cli download Qwen/Qwen2.5-7B-Instruct-GGUF \
-  qwen2.5-7b-instruct-q4_k_m.gguf \
-  --local-dir models
+hf auth login --token # see .secret
+hf download Qwen/Qwen3.5-9B --local-dir models/Qwen3.5-9B
 ```
 
 Feel free to substitute any other GGUF chat model you prefer — just point `--model` in the next step at the downloaded file.
@@ -55,16 +60,21 @@ Feel free to substitute any other GGUF chat model you prefer — just point `--m
 
 ```bash
 python -m llama_cpp.server \
-  --model models/qwen2.5-7b-instruct-q4_k_m.gguf \
+  --model models/Qwen3.5-9B-Q4_K_M.gguf \
   --host 0.0.0.0 \
-  --port 8080 \
-  --chat_format qwen
+  --port 8080
 ```
 
 Leave this running in its own terminal. Verify it's up:
 
 ```bash
 curl http://localhost:8080/v1/models
+```
+
+### stop  the server
+```bash
+
+sleep 1; curl -s -m 2 http://localhost:8080/v1/models || echo "port 8080 is free"
 ```
 
 ## 6. Update the frontend config

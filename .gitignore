@@ -1,5 +1,7 @@
 .claude
 .vscode
 .code
-models
+/models/
 pyenv
+l_env/
+.secret

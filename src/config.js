@@ -1,5 +1,5 @@
 export const LLM_URL    = 'http://localhost:8080/v1/chat/completions';
-export const LLM_MODEL  = '/Users/laurent/workspaces/mooke/myself-project/models/Qwen3.5-9B-MLX-4bit';
+export const LLM_MODEL  = 'models/Qwen3.5-9B-Q4_K_M.gguf';
 
 export const SQ         = 40;   // square size in px
 export const PROMPT_H   = 52;   // prompt bar height in px

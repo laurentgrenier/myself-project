@@ -47,6 +47,22 @@
       outline-offset: 3px;
     }
 
+    /* Box resistance badges, ringed around the square */
+    .box-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 6px;
+      border-radius: 8px;
+      font-size: 9px;
+      line-height: 1;
+      color: #fff;
+      white-space: nowrap;
+      user-select: none;
+      pointer-events: none;
+      opacity: 0.85;
+      transition: background 0.4s ease;
+    }
+
     /* ── Dialogue bubble ── */
     .bubble {
       position: absolute;
@@ -168,7 +184,7 @@
     #prompt-input:focus    { border-color: #7bbdd4; }
     #prompt-input:disabled { background: #f0f0f0; color: #aaa; }
 
-    #prompt-send {
+    #prompt-send, #demo-btn {
       padding: 7px 16px;
       background: #add8e6;
       border: none;
@@ -178,8 +194,11 @@
       cursor: pointer;
       white-space: nowrap;
     }
-    #prompt-send:hover:not(:disabled) { background: #7bbdd4; }
-    #prompt-send:disabled { background: #ccc; cursor: default; }
+    #prompt-send:hover:not(:disabled), #demo-btn:hover:not(:disabled) { background: #7bbdd4; }
+    #prompt-send:disabled, #demo-btn:disabled { background: #ccc; cursor: default; }
+
+    #demo-btn { background: #b8a9e0; }
+    #demo-btn:hover:not(:disabled) { background: #9d89cf; }
 
     #status {
       font-size: 11px;
@@ -190,15 +209,10 @@
 </head>
 <body>
   <div id="prompt-bar">
-    <div id="resistance-wrap">
-      <span>open</span>
-      <input id="resistance" type="range" min="0" max="1" step="0.01" value="0.5">
-      <span>closed</span>
-      <span id="resistance-label">0.5</span>
-    </div>
     <input id="prompt-input" type="text" placeholder="Say something…" autocomplete="off">
     <span id="status"></span>
     <button id="prompt-send">Send</button>
+    <button id="demo-btn">Demo</button>
   </div>
 
   <script type="module" src="src/main.js"></script>

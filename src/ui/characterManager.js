@@ -83,6 +83,19 @@ function _makeInstance(person, color, x, y) {
   const bubbleEl = document.createElement('div');
   bubbleEl.className = 'bubble';
 
+  // Resistance badges — one per personal box, ringed around the square.
+  // Children of the square so they follow it for free.
+  const badges = person.personalBoxes().map((box, i, arr) => {
+    const badge = document.createElement('span');
+    badge.className = 'box-badge';
+    const angle = (-90 + i * 360 / arr.length) * Math.PI / 180;
+    const R = 46; // ring radius from square center (square is SQ×SQ)
+    badge.style.left = (SQ / 2 + R * Math.cos(angle)) + 'px';
+    badge.style.top  = (SQ / 2 + R * Math.sin(angle)) + 'px';
+    el.appendChild(badge);
+    return { box, badge };
+  });
+
   let bTimer = null;
 
   const inst = {
@@ -128,9 +141,18 @@ function _makeInstance(person, color, x, y) {
       if (bTimer) clearTimeout(bTimer);
       this.bubbleEl.classList.remove('visible');
     },
+
+    updateBadges() {
+      for (const { box, badge } of badges) {
+        badge.textContent = `${box.id} ${box.resistance.toFixed(2)}`;
+        // green (0, open) → red (1, closed)
+        badge.style.background = `hsl(${(1 - box.resistance) * 120}, 65%, 42%)`;
+      }
+    },
   };
 
   inst.applyPos();
+  inst.updateBadges();
 
   // Right-click → context menu
   el.addEventListener('contextmenu', (e) => {
